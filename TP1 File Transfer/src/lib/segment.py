@@ -9,11 +9,12 @@ class Segment:
     header is larger than 40 bytes.
     """
 
-    def __init__(self, ack_flag: bool = False, fin_flag: bool = False,
-                 operation: str = None,
-                 payload: bytes = b"",
-                 filename: str = None):
+    def __init__(
+        self,
+        ack_flag: bool = False,
+        fin_flag: bool = False,
+        payload: bytes = b"",
+
+    ):
         self.flags = {"ACK": ack_flag, "FIN": fin_flag}
         self.payload = payload
-        self.operation = operation
-        self.filename = filename
