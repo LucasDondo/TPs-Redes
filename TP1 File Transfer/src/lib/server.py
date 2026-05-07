@@ -1,5 +1,5 @@
 from lib.settings import OP_UPLOAD, OP_DOWNLOAD, WRITE_IN_BINARY_MODE, \
-    READ_IN_BINARY_MODE, LOW_VERBOSITY, MEDIUM_VERBOSITY
+    READ_IN_BINARY_MODE, LOW_VERBOSITY, MEDIUM_VERBOSITY, SERVER_DEFAULT_HOST, SERVER_DEFAULT_PORT, SERVER_DEFAULT_PATH
 from lib.protocol.protocol import Protocol, MTU, TIMEOUT
 from lib.segment import Segment, SYN, ACK
 from lib.metadata import Metadata
@@ -12,10 +12,10 @@ import os
 
 class Server:
     def __init__(self, args: argparse.Namespace):
-        self.host = args.host
-        self.port = args.port
+        self.host = args.host or SERVER_DEFAULT_HOST
+        self.port = args.port or SERVER_DEFAULT_PORT
 
-        self.storage = args.storage
+        self.storage = args.storage or SERVER_DEFAULT_PATH
         os.makedirs(self.storage, exist_ok=True)
 
         self.verbosity_level = args.verbosity_level
@@ -64,7 +64,9 @@ class Server:
                     with open(path, READ_IN_BINARY_MODE) as file:
                         protocol.send_file(connection_socket, file)
                 except FileNotFoundError:
-                    self.log(f"[SOCKET] `{path}` doesn't exist.", LOW_VERBOSITY)
+                    self.log(
+                        f"[SOCKET] `{path}` doesn't exist.",
+                        LOW_VERBOSITY)
 
         finally:
             with self._lock:
@@ -72,8 +74,8 @@ class Server:
             connection_socket.close()
 
     def start(self):
-        self.log("[SERVER] Server running, listening to connections at " + \
-                 f"`{self.host}:{self.port}`, and saving files in directory " + \
+        self.log("[SERVER] Server running, listening to connections at " +
+                 f"`{self.host}:{self.port}`, and saving files in directory " +
                  f"`{self.storage}`.")
         try:
             while True:
