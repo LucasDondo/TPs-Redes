@@ -20,6 +20,7 @@ class GoBackN(Protocol):
         window_size = 10
         base = 0
         next_seq_num = 0
+        dup_ack_count = 0
 
         chunks = []
         while True:
@@ -51,23 +52,33 @@ class GoBackN(Protocol):
             if ready:
                 try:
                     ack_packet: Segment = self._recv_segment(sock)
-                    start_time = time.time()
 
                     if ack_packet.flags[SYN]:
                         sock.send(pickle.dumps(
                             Segment(ack_flag=True, seq_num=1, ack_num=1)))
                         continue
 
-                    if ack_packet.flags[ACK] and ack_packet.ack_num >= base:
-                        self.log(f"SENDER: Received ACK {ack_packet.ack_num}",
-                                 HIGH_VERBOSITY)
-                        base = ack_packet.ack_num + 1
+                    if ack_packet.flags[ACK]:
+                        if ack_packet.ack_num >= base:
+                            self.log(f"SENDER: Received ACK {ack_packet.ack_num}",
+                                     HIGH_VERBOSITY)
+                            base = ack_packet.ack_num + 1
+                            dup_ack_count = 0
+                            start_time = time.time()
+                        else:
+                            dup_ack_count += 1
+                            if dup_ack_count == 3:
+                                self.log(f"SENDER: Fast retransmit from {base}",
+                                         HIGH_VERBOSITY)
+                                next_seq_num = base
+                                dup_ack_count = 0
                 except Exception:
                     pass
             else:
                 self.log(f"SENDER: Timeout! Resending from {base}",
                          HIGH_VERBOSITY)
                 next_seq_num = base
+                dup_ack_count = 0
 
         sock.settimeout(TIMEOUT)
         self._teardown_sender(sock, base)
