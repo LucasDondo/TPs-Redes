@@ -22,6 +22,6 @@ sudo add-apt-repository ppa:deadsnakes/ppa && sudo apt update && sudo apt instal
 
 ## 🧰 Uso
 
-Desde una terminal, ejecutamos POX: `python3.9 pox/pox.py protorouter` (notar que usamos `python3.9`, no `python3`, para evitar usar versiones no soportadas por POX). En otra terminal, iniciamos MiniNet: `sudo python3 topo.py`.
+Desde una terminal, ejecutamos POX: `python3.9 pox/pox.py protorouter` (notar que usamos `python3.9`, no `python3`, para evitar usar versiones no soportadas por POX). En otra terminal, iniciamos MiniNet: `sudo python3 mininet/topology.py`.
 
 Para probar la conectividad básica, podemos ejecutar `h2 ping h1` en la CLI de MiniNet.
