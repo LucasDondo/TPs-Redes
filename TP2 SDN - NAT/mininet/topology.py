@@ -32,14 +32,17 @@ class NATTopo(Topo):
     def build(self):
         s1 = self.addSwitch('s1')
 
-        h1 = self.addHost('h1', ip='200.0.0.1/24',
-                          mac='00:00:00:00:00:01', defaultRoute='via 200.0.0.254')
+        h1 = self.addHost('h1', ip='200.0.0.1/24', mac='00:00:00:00:00:01',
+                          defaultRoute='via 200.0.0.254')
 
         h2 = self.addHost('h2', ip='192.168.1.2/24', mac='00:00:00:00:00:02',
+                          defaultRoute='via 192.168.1.254')
+        h3 = self.addHost('h3', ip='192.168.1.3', mac='00:00:00:00:00:03',
                           defaultRoute='via 192.168.1.254')
 
         self.addLink(h1, s1)
         self.addLink(h2, s1)
+        self.addLink(h3, s1)
 
 
 def run():
@@ -62,6 +65,7 @@ def run():
     # Entradas ARP para debug (TODO: Usar Protocolo ARP)
     net.get('h1').setARP('200.0.0.254', '00:00:00:aa:aa:aa')
     net.get('h2').setARP('192.168.1.254', '00:00:00:bb:bb:bb')
+    net.get('h3').setARP('192.168.1.254', '00:00:00:bb:bb:bb')
 
     CLI(net)
     net.stop()
