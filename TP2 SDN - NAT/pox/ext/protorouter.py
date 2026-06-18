@@ -2,6 +2,7 @@
 from pox.core import core                       # Main POX object
 import pox.openflow.libopenflow_01 as of        # OpenFlow 1.0 library
 from pox.lib.addresses import EthAddr, IPAddr   # Address types
+from pox.lib.packet import arp
 from pox.lib.packet.ethernet import ethernet
 
 log = core.getLogger()
@@ -32,15 +33,62 @@ class ProtoRouter(object):
         self.connection = connection
         connection.addListeners(self)
 
+        self.arp_table = {}
+
     def _handle_PacketIn(self, event):
-        if not event.parsed.parsed:
+        packet = event.parsed
+        if not packet.parsed:
             log.warning("[DROP] PacketIn con trama no reconocida. POX no pudo decodificar el paquete.")
             return
 
-        if event.parsed.type == ethernet.IP_TYPE:
+        # Logica para manejar ARP
+        if packet.type == ethernet.ARP_TYPE:
+            arp_packet = packet.next
+
+            self.arp_table[arp_packet.protosrc] = arp_packet.hwsrc
+            log_color(GREEN, f"[ARP] Aprendido: {arp_packet.protosrc} es {arp_packet.hwsrc}")
+
+            if arp_packet.opcode == arp.REQUEST:
+                if arp_packet.protodst == PRIVATE_IP or arp_packet.protodst == PUBLIC_IP:
+                    reply = arp()
+                    reply.opcode = arp.REPLY
+                    reply.protosrc = arp_packet.protodst
+                    reply.protodst = arp_packet.protosrc
+                    reply.hwdst = arp_packet.hwsrc
+
+                    reply.hwsrc = PRIVATE_MAC if arp_packet.protodst == PRIVATE_IP else PUBLIC_MAC
+
+                    ethernet_packet = ethernet(type=ethernet.ARP_TYPE, src=reply.hwsrc, dst=arp_packet.hwsrc)
+                    ethernet_packet.set_payload(reply)
+
+                    msg = of.ofp_packet_out()
+                    msg.data = ethernet_packet.pack()
+                    msg.actions.append(of.ofp_action_output(port=event.port))
+                    self.connection.send(msg)
+                    log_color(CYAN, f"[ARP] Enviada respuesta a {arp_packet.protosrc}")
+            return
+
+        if packet.type == ethernet.IP_TYPE:
             self.handle_ip(event)
         else:
             log_color(YELLOW, f"Paquete ignorado: protocolo distinto de IPv4.")
+
+    def send_arp_request(self, ip_to_resolve, out_port):
+        """Genera un ARP Request para una IP específica por un puerto dado."""
+        request = arp()
+        request.hwsrc = PUBLIC_MAC if out_port == PUBLIC_PORT else PRIVATE_MAC
+        request.protosrc = PUBLIC_IP if out_port == PUBLIC_PORT else PRIVATE_IP
+        request.protodst = ip_to_resolve
+        request.opcode = arp.REQUEST
+
+        ethernet_packet = ethernet(type=ethernet.ARP_TYPE, src=request.hwsrc, dst=EthAddr("ff:ff:ff:ff:ff:ff"))
+        ethernet_packet.set_payload(request)
+
+        msg = of.ofp_packet_out()
+        msg.data = ethernet_packet.pack()
+        msg.actions.append(of.ofp_action_output(port=out_port))
+        self.connection.send(msg)
+        log_color(CYAN, f"[ARP] Enviada consulta por {ip_to_resolve}")
 
     def handle_ip(self, event):
         packet = event.parsed
