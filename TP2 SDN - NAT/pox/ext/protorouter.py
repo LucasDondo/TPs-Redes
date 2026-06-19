@@ -33,6 +33,8 @@ class ProtoRouter(object):
 
         self.arp_table = {}
 
+        self.nat_table = {}
+
     def _handle_PacketIn(self, event):
         packet = event.parsed
         if not packet.parsed:
@@ -90,16 +92,33 @@ class ProtoRouter(object):
 
     def handle_ip(self, event):
         packet = event.parsed
-        ip_pkt = packet.payload
+        ip_pkt = packet.next
         in_port = event.port
 
         log_color(
             YELLOW, f"RECIBIDO: {ip_pkt.srcip} → {ip_pkt.dstip} | "
             f"MAC: {packet.src} → {packet.dst} | In Port: {in_port}")
 
-        if ip_pkt.srcip.inNetwork(PRIVATE_SUBNET, PRIVATE_MASK):
+        if ip_pkt.protocol not in (ip_pkt.TCP_PROTOCOL, ip_pkt.UDP_PROTOCOL):
+            log_color(YELLOW, f"Paquete ignorado: protocolo distinto de TCP/UDP.")
+            return
 
+        t_pkt = packet.next
+
+        # trafico saliente
+        if ip_pkt.srcip.inNetwork(PRIVATE_SUBNET, PRIVATE_MASK):
             log_color(GREEN, f"MATCH: {ip_pkt.srcip} pertenece a la red privada {PRIVATE_SUBNET}/{PRIVATE_MASK}")
+
+            key = (ip_pkt.srcip, t_pkt.srcport, ip_pkt.protocol)
+
+            if key not in self.nat_table:
+                new_public_port = 2 # obtener un puerto publico disponible, get_next_port()
+                self.nat_table[key] = new_public_port
+                self.nat_table[new_public_port] = key
+
+                log_color(GREEN, f"[NAT] Nuevo mapeo: {ip_pkt.srcip}:{t_pkt.srcport} -> Port {new_public_port}")
+
+            public_port_assigned = self.nat_table[key]
 
             if ip_pkt.dstip not in self.arp_table:
                 self.send_arp_request(ip_pkt.dstip, PUBLIC_PORT)
@@ -123,6 +142,7 @@ class ProtoRouter(object):
             fm.actions.append(of.ofp_action_output(port=PUBLIC_PORT))
             self.connection.send(fm)
 
+            #   if es entrante
             # Instalar Flujo Entrante (para respuesta)
             fm_back = of.ofp_flow_mod()
             fm_back.idle_timeout = 10
