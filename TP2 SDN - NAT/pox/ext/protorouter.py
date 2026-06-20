@@ -24,6 +24,12 @@ PUBLIC_IP = IPAddr("200.0.0.254")           # IP del router en la red pública
 PUBLIC_MAC = EthAddr("00:00:00:aa:aa:aa")   # MAC del router hacia la red pública
 PRIVATE_MAC = EthAddr("00:00:00:bb:bb:bb")  # MAC del router hacia la red privada
 PUBLIC_PORT = 1                             # Puerto del switch conectado a la red pública
+
+
+# puertos efímeros
+MIN_PUBLIC_PORT = 1024
+MAX_PUBLIC_PORT = 65535
+
 # H1_MAC = EthAddr("00:00:00:00:00:01")
 
 class ProtoRouter(object):
@@ -32,8 +38,8 @@ class ProtoRouter(object):
         connection.addListeners(self)
 
         self.arp_table = {}
-
         self.nat_table = {}
+        self.free_ports = set(range(MIN_PUBLIC_PORT, MAX_PUBLIC_PORT+1))
 
     def _handle_PacketIn(self, event):
         packet = event.parsed
@@ -90,6 +96,11 @@ class ProtoRouter(object):
         self.connection.send(msg)
         log_color(CYAN, f"[ARP] Enviada consulta por {ip_to_resolve}")
 
+
+    def get_next_port(self):
+        return self.free_ports.pop()
+
+
     def handle_ip(self, event):
         packet = event.parsed
         ip_pkt = packet.next
@@ -103,7 +114,7 @@ class ProtoRouter(object):
             log_color(YELLOW, f"Paquete ignorado: protocolo distinto de TCP/UDP.")
             return
 
-        t_pkt = packet.next
+        t_pkt = ip_pkt.next
 
         # trafico saliente
         if ip_pkt.srcip.inNetwork(PRIVATE_SUBNET, PRIVATE_MASK):
@@ -112,7 +123,10 @@ class ProtoRouter(object):
             key = (ip_pkt.srcip, t_pkt.srcport, ip_pkt.protocol)
 
             if key not in self.nat_table:
-                new_public_port = 2 # obtener un puerto publico disponible, get_next_port()
+                
+                new_public_port = t_pkt.srcport if (t_pkt.srcport >= MIN_PUBLIC_PORT and t_pkt.srcport not in self.nat_table) else self.get_next_port()
+                self.free_ports.discard(new_public_port)
+
                 self.nat_table[key] = new_public_port
                 self.nat_table[new_public_port] = key
 
