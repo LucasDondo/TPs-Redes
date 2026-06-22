@@ -147,10 +147,12 @@ class ProtoRouter(object):
 
             # Filtro (Saliente)
             fm.match.nw_src = ip_pkt.srcip
+            fm.match.nw_dst = ip_pkt.dstip
             fm.match.dl_type = 0x800  # IPv4
             fm.match.in_port = in_port
             fm.match.nw_proto = ip_pkt.protocol
             fm.match.tp_src = t_pkt.srcport
+            fm.match.tp_dst = t_pkt.dstport
 
 
             # Acción (Saliente)
@@ -165,6 +167,7 @@ class ProtoRouter(object):
             # Instalar Flujo Entrante (para respuesta)
             fm_back = of.ofp_flow_mod()
             fm_back.idle_timeout = 10
+            fm_back.flags |= of.OFPFF_SEND_FLOW_REM
 
             # Filtro (Entrante)
             fm_back.match.dl_type = 0x800  # IPv4
@@ -191,6 +194,19 @@ class ProtoRouter(object):
 
         else:
             log_color(RED, f"NO MATCH: {ip_pkt.srcip} no pertenece a {PRIVATE_SUBNET}/{PRIVATE_MASK}")
+
+
+    def _handle_FlowRemoved(self, event):
+        msg = event.ofp
+        # Verificar si la regla que expiró es la entrante (in_port == PUBLIC_PORT)
+        if msg.match.in_port == PUBLIC_PORT and msg.match.tp_dst is not None:
+            assigned_port = msg.match.tp_dst
+            if assigned_port in self.nat_table:
+                key = self.nat_table[assigned_port]
+                del self.nat_table[assigned_port]
+                del self.nat_table[key]
+                self.free_ports.add(assigned_port)
+                log_color(YELLOW, f"[NAT] Flujo expirado (Timeout). Puerto público {assigned_port} liberado.")
 
 
 def launch():
