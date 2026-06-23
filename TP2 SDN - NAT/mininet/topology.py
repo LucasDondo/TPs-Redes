@@ -1,11 +1,13 @@
 #!/usr/bin/python3
 
-from mininet.topo import Topo
-from mininet.net import Mininet
 from mininet.node import RemoteController
-from mininet.cli import CLI
-from mininet.link import TCLink
 from mininet.log import setLogLevel
+from mininet.term import tunnelX11
+from mininet.net import Mininet
+from mininet.link import TCLink
+from mininet.topo import Topo
+from mininet.log import error
+from mininet.cli import CLI
 
 
 #                                      Tráfico Saliente
@@ -45,6 +47,46 @@ class NATTopo(Topo):
         self.addLink(h3, s1)
 
 
+class CustomCLI(CLI):
+    """
+    AI-generated with the sole purpose of providing us with a better `xterm`
+    experience; mainly because the default's font size is too small.
+    """
+
+    def _make_xterm(self, node):
+        display, tunnel = tunnelX11(node, None)
+        if display is None:
+            return []
+
+        command = [
+            'xterm',
+            '-title', '"%s"' % node.name,
+            '-fa', 'Monospace',
+            '-fs', "10",
+            '-display', display,
+            '-e', 'env TERM=ansi bash'
+        ]
+        terminal = node.popen(command)
+        return [tunnel, terminal] if tunnel else [terminal]
+
+    def do_xterm(self, line, term='xterm'):
+        """Spawn xterm(s) for the given node(s) with custom font size."""
+        if term != 'xterm':
+            return super().do_xterm(line, term=term)
+
+        args = line.split()
+        if not args:
+            error('Usage: `xterm server client1 …`\n')
+            return
+
+        for arg in args:
+            if arg not in self.mn:
+                error("node '%s' not in network\n" % arg)
+                continue
+            node = self.mn[arg]
+            self.mn.terms += self._make_xterm(node)
+
+
 def run():
     topo = NATTopo()
     net = Mininet(topo=topo, controller=RemoteController, link=TCLink)
@@ -63,11 +105,11 @@ def run():
     s1.cmd("sysctl -w net.ipv6.conf.lo.disable_ipv6=1")
 
     # Entradas ARP para debug (TODO: Usar Protocolo ARP)
-    #net.get('h1').setARP('200.0.0.254', '00:00:00:aa:aa:aa')
-    #net.get('h2').setARP('192.168.1.254', '00:00:00:bb:bb:bb')
-    #net.get('h3').setARP('192.168.1.254', '00:00:00:bb:bb:bb')
+    # net.get('h1').setARP('200.0.0.254', '00:00:00:aa:aa:aa')
+    # net.get('h2').setARP('192.168.1.254', '00:00:00:bb:bb:bb')
+    # net.get('h3').setARP('192.168.1.254', '00:00:00:bb:bb:bb')
 
-    CLI(net)
+    CustomCLI(net)
     net.stop()
 
 
