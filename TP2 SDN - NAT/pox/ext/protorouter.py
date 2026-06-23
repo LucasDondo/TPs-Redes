@@ -124,8 +124,7 @@ class ProtoRouter(object):
 
             if key not in self.nat_table:
                 
-                new_public_port = t_pkt.srcport if (t_pkt.srcport >= MIN_PUBLIC_PORT and t_pkt.srcport not in self.nat_table) else self.get_next_port()
-                self.free_ports.discard(new_public_port)
+                new_public_port = self.get_next_port()
 
                 self.nat_table[key] = new_public_port
                 self.nat_table[new_public_port] = key
@@ -144,6 +143,7 @@ class ProtoRouter(object):
             # Instalar Flujo Saliente
             fm = of.ofp_flow_mod()
             fm.idle_timeout = 10
+            fm.flags |= of.OFPFF_SEND_FLOW_REM
 
             # Filtro (Saliente)
             fm.match.nw_src = ip_pkt.srcip
@@ -186,7 +186,9 @@ class ProtoRouter(object):
             self.connection.send(fm_back)
 
             # Reenviar paquete actual con MACs actualizadas (Los posteriores pasan por flujo)
+
             msg = of.ofp_packet_out()
+            msg.in_port = event.port
             msg.data = event.ofp
             msg.actions = fm.actions
             log_color(CYAN, f"ENVIANDO: {ip_pkt.srcip} → {ip_pkt.dstip} | MAC: {PUBLIC_MAC} → {dst_mac} | Out Port: {PUBLIC_PORT}")
