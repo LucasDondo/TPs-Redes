@@ -102,7 +102,7 @@ class ProtoRouter(object):
 
 
     def get_next_port(self):
-        return self.free_ports.pop()
+        return None if not self.free_ports else self.free_ports.pop()
 
 
     def handle_ip(self, event):
@@ -127,8 +127,11 @@ class ProtoRouter(object):
             key = (ip_pkt.srcip, t_pkt.srcport, ip_pkt.protocol)
 
             if key not in self.nat_table:
-                
+
                 new_public_port = self.get_next_port()
+                if new_public_port is None:
+                    log_color(RED, f"[NAT] Sin puertos públicos disponibles. Flujo {ip_pkt.srcip}:{t_pkt.srcport} descartado")
+                    return
 
                 self.nat_table[key] = new_public_port
                 self.nat_table[new_public_port] = key
