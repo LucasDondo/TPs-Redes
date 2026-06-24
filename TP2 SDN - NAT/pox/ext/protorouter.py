@@ -101,7 +101,11 @@ class ProtoRouter(object):
         log_color(CYAN, f"[ARP] Enviada consulta por {ip_to_resolve}")
 
 
-    def get_next_port(self):
+    def get_next_port(self, preferred=None):
+        # Intentamos usar el puerto de origen primero
+        if preferred is not None and preferred in self.free_ports:
+            self.free_ports.discard(preferred)
+            return preferred
         return None if not self.free_ports else self.free_ports.pop()
 
 
@@ -128,7 +132,7 @@ class ProtoRouter(object):
 
             if key not in self.nat_table:
 
-                new_public_port = self.get_next_port()
+                new_public_port = self.get_next_port(t_pkt.srcport)
                 if new_public_port is None:
                     log_color(RED, f"[NAT] Sin puertos públicos disponibles. Flujo {ip_pkt.srcip}:{t_pkt.srcport} descartado")
                     return
