@@ -53,7 +53,7 @@ class ProtoRouter(object):
             arp_packet = packet.next
 
             self.arp_table[arp_packet.protosrc] = arp_packet.hwsrc
-            if arp_packet.protosrc in self.pending_packets: # al tener una MAC nueva, procesamos los paquetes pendientes para esa IP
+            if arp_packet.protosrc in self.pending_packets:
                 for pending_event in self.pending_packets.pop(arp_packet.protosrc):
                     self.handle_ip(pending_event)    
             log_color(GREEN, f"[ARP] Aprendido: {arp_packet.protosrc} es {arp_packet.hwsrc}")
@@ -124,7 +124,6 @@ class ProtoRouter(object):
 
         t_pkt = ip_pkt.next
 
-        # trafico saliente
         if ip_pkt.srcip.inNetwork(PRIVATE_SUBNET, PRIVATE_MASK):
             log_color(GREEN, f"MATCH: {ip_pkt.srcip} pertenece a la red privada {PRIVATE_SUBNET}/{PRIVATE_MASK}")
 
@@ -144,7 +143,7 @@ class ProtoRouter(object):
 
             public_port_assigned = self.nat_table[key]
 
-            if ip_pkt.dstip not in self.arp_table: # si no tenemos la MAC de destino, enviamos un ARP request y guardamos el paquete pendiente
+            if ip_pkt.dstip not in self.arp_table:
                 if ip_pkt.dstip not in self.pending_packets:
                     self.pending_packets[ip_pkt.dstip] = []
                     self.send_arp_request(ip_pkt.dstip, PUBLIC_PORT)
@@ -157,7 +156,7 @@ class ProtoRouter(object):
             # Instalar Flujo Saliente
             fm = of.ofp_flow_mod()
             fm.idle_timeout = 10
-            fm.flags |= of.OFPFF_SEND_FLOW_REM # para que el controlador se entere que el flujo saliente expiro
+            fm.flags |= of.OFPFF_SEND_FLOW_REM
 
             # Filtro (Saliente)
             fm.match.nw_src = ip_pkt.srcip
@@ -177,7 +176,6 @@ class ProtoRouter(object):
             fm.actions.append(of.ofp_action_output(port=PUBLIC_PORT))
             self.connection.send(fm)
 
-            #   if es entrante
             # Instalar Flujo Entrante (para respuesta)
             fm_back = of.ofp_flow_mod()
             fm_back.idle_timeout = 10
@@ -202,7 +200,7 @@ class ProtoRouter(object):
             # Reenviar paquete actual con MACs actualizadas (Los posteriores pasan por flujo)
 
             msg = of.ofp_packet_out()
-            msg.in_port = event.port # se necesita saber desde que puerto llego el paquete para reenviarlo correctamente
+            msg.in_port = event.port
             msg.data = event.ofp
             msg.actions = fm.actions
             log_color(CYAN, f"ENVIANDO: {ip_pkt.srcip} → {ip_pkt.dstip} | MAC: {PUBLIC_MAC} → {dst_mac} | Out Port: {PUBLIC_PORT}")
