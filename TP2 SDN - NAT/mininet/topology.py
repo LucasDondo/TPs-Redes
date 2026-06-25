@@ -39,7 +39,7 @@ class NATTopo(Topo):
 
         h2 = self.addHost('h2', ip='192.168.1.2/24', mac='00:00:00:00:00:02',
                           defaultRoute='via 192.168.1.254')
-        h3 = self.addHost('h3', ip='192.168.1.3', mac='00:00:00:00:00:03',
+        h3 = self.addHost('h3', ip='192.168.1.3/24', mac='00:00:00:00:00:03',
                           defaultRoute='via 192.168.1.254')
 
         self.addLink(h1, s1)
